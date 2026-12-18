@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (!$Folder) { $Folder = Split-Path -Parent $PSScriptRoot }
 $original = '@ORIGINAL@'
+$previousPlus = 'a56a838e4744c9c0b925b28c9e046a54eb86512b64e4d3c1e063d44d7b99ea46'
 $updated = '@UPDATED@'
 function Get-VerifiedHash([string]$Path) {
   $entry = Get-Item -LiteralPath $Path -Force
@@ -33,8 +34,11 @@ if ($Mode -eq 'Install') {
     throw '增强文件或词典版本不匹配，没有覆盖任何文件。'
   }
   if ($current -eq $updated -and (Get-VerifiedHash $backup) -eq $original) { Write-Host '已安装此版本。'; return }
-  if ($current -ne $original) { throw '社区补丁版本不匹配，已保留现有文件。' }
-  if (!(Test-Path -LiteralPath $backup)) { [IO.File]::Copy($target,$backup,$false) }
+  if ($current -notin @($original, $previousPlus)) { throw '社区补丁版本不匹配，已保留现有文件。' }
+  if (!(Test-Path -LiteralPath $backup)) {
+    if ($current -ne $original) { throw '未找到社区原版备份，已取消升级。' }
+    [IO.File]::Copy($target,$backup,$false)
+  }
   $expected = $updated
 } else {
   if ($current -eq $original) { Write-Host '已经是社区原版。'; return }

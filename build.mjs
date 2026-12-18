@@ -4,6 +4,8 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {Script} from "node:vm";
 import {topLevelChanges, cachedLabels, createQuery, attachPlanner} from "./src/search.mjs";
+import {makeAdvisor, labelFor} from "./src/relics.mjs";
+import {enhancePage} from "./src/panel.mjs";
 
 export const commit = "be2514822eb0b8d18a4f7b95a9967d9a28cd63a5";
 export const ui = "alecaframe-zh-cn.js";
@@ -24,7 +26,9 @@ export async function source(name) {
 
 export async function bundle() {
   const terms = JSON.parse(readFileSync(new URL("src/terms.json",import.meta.url)));
-  const helpers = [topLevelChanges, cachedLabels, createQuery, attachPlanner].map(fn=>fn.toString().replaceAll("\r\n","\n")).join("\n");
+  const helpers = [topLevelChanges, cachedLabels, createQuery, attachPlanner, makeAdvisor, labelFor, enhancePage]
+    .map(fn=>fn.toString().replaceAll("\r\n","\n")).join("\n");
+  const css = readFileSync(new URL("src/style.css",import.meta.url),"utf8").replaceAll("\r\n","\n");
   let js = await source(ui);
   function edit(start, end, replacement) {
     const a = js.indexOf(start);
@@ -47,6 +51,13 @@ export async function bundle() {
     "  function waitForChineseInventorySearch(attempt = 0) {\n    attachPlanner(window.plugin?.get?.(), plannerQuery);");
   // The optional image audit polls 80 times and logs inventory details.
   js = js.replace("    auditInventoryItemPictures();", "");
+  for (const node of ["node", "root"]) {
+    const call = "translateString("+node+".nodeValue)";
+    js = js.replaceAll(call,()=>"(labelFor("+node+".nodeValue,"+node+".parentElement) ?? "+call+")");
+  }
+  edit("    installHuijiWikiRedirect();","    observeTranslations();",
+    "    installHuijiWikiRedirect();\n    try { enhancePage(window,makeAdvisor(),translateDisplayOnlyItemName,"+
+    JSON.stringify(css)+"); } catch { console.warn('无法加载中文遗物建议'); }");
   new Script(js);
   return js;
 }
